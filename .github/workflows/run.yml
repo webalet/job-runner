@@ -49,7 +49,20 @@ jobs:
           grep -a -v "^seconds \|^seconds1 \|^end\|^threads " "isler/$AD.txt" | tr -d '\r' > g.txt
           # tohum = tekrar no (is dosyasinda seed yoksa): ayni tohumla tekrarlar ayni arama yolunu izler, bagimsiz ornek olmaz (2026-12-19)
           { grep -q "^seed " g.txt || echo "seed $TK"; if [ "$CEK" != 0 ]; then echo "threads $CEK"; fi; echo "seconds $SN"; echo "seconds1 $SN"; echo "flag log"; for f in $BAYRAK; do echo "flag $f"; done; echo "end"; } >> g.txt
-          (cat g.txt; sleep $((SN + 20))) | ./nestsp.exe > o.txt 2> "$AD.$TK.log" || true
+          # motor biterse hemen doner (eskiden cat; sleep SN+20 boru hatti motor erken bitse de makineyi SN+20 sn tutuyordu, 2026-12-19); bitmezse SN+20'de stdin kapanir (EOF = Sonlandir)
+          python - "$SN" "$AD.$TK.log" <<'PY' || true
+          import subprocess, sys
+          sn, log = float(sys.argv[1]), sys.argv[2]
+          p = subprocess.Popen(["./nestsp.exe"], stdin=subprocess.PIPE, stdout=open("o.txt", "wb"), stderr=open(log, "wb"))
+          try:
+              p.stdin.write(open("g.txt", "rb").read()); p.stdin.flush()
+          except BrokenPipeError: pass
+          try: p.wait(timeout=sn + 20)
+          except subprocess.TimeoutExpired:
+              try: p.stdin.close()
+              except OSError: pass
+              p.wait()
+          PY
           { grep -a "^{\"t\":\"done\"" o.txt || cat o.txt; } | tail -n 1 > "$AD.$TK.json" # done sonrasi tick gelebilir: son done satiri alinir
           fi
           echo "$NUMBER_OF_PROCESSORS" > "$AD.$TK.cpu"
