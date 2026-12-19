@@ -47,7 +47,8 @@ jobs:
           tail -n 1 o.txt > "$AD.$TK.json"; cat output/log.txt >> "$AD.$TK.log" 2>/dev/null || true
           else
           grep -a -v "^seconds \|^seconds1 \|^end\|^threads " "isler/$AD.txt" | tr -d '\r' > g.txt
-          { if [ "$CEK" != 0 ]; then echo "threads $CEK"; fi; echo "seconds $SN"; echo "seconds1 $SN"; echo "flag log"; for f in $BAYRAK; do echo "flag $f"; done; echo "end"; } >> g.txt
+          # tohum = tekrar no (is dosyasinda seed yoksa): ayni tohumla tekrarlar ayni arama yolunu izler, bagimsiz ornek olmaz (2026-12-19)
+          { grep -q "^seed " g.txt || echo "seed $TK"; if [ "$CEK" != 0 ]; then echo "threads $CEK"; fi; echo "seconds $SN"; echo "seconds1 $SN"; echo "flag log"; for f in $BAYRAK; do echo "flag $f"; done; echo "end"; } >> g.txt
           (cat g.txt; sleep $((SN + 20))) | ./nestsp.exe > o.txt 2> "$AD.$TK.log" || true
           { grep -a "^{\"t\":\"done\"" o.txt || cat o.txt; } | tail -n 1 > "$AD.$TK.json" # done sonrasi tick gelebilir: son done satiri alinir
           fi
