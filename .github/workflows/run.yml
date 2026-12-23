@@ -67,6 +67,17 @@ jobs:
               try: p.stdin.close()
               except OSError: pass
               p.wait()
+          try: # motorun en cok bellegi gunluge (surec bittikten sonra okunur)
+              if sys.platform == "win32":
+                  import ctypes
+                  class M(ctypes.Structure): _fields_ = [("cb", ctypes.c_uint32), ("pf", ctypes.c_uint32)] + [(a, ctypes.c_size_t) for a in ("tepe", "ws", "a", "b", "c", "d", "e", "f")]
+                  m = M(); m.cb = ctypes.sizeof(m); f = ctypes.windll.psapi.GetProcessMemoryInfo; f.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32]
+                  f(int(p._handle), ctypes.byref(m), m.cb); mb = m.tepe >> 20
+              else:
+                  import resource
+                  mb = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss >> 10
+              open(log, "ab").write(("\n[kosucu] en cok bellek %d MB\n" % mb).encode())
+          except Exception: pass
           PY
           { grep -a "^{\"t\":\"done\"" o.txt || cat o.txt; } | tail -n 1 > "$AD.$TK.json" # done sonrasi tick gelebilir: son done satiri alinir
           fi
