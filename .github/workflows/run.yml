@@ -11,17 +11,20 @@ jobs:
     timeout-minutes: 5
     outputs:
       idx: ${{ steps.p.outputs.idx }}
+      os: ${{ steps.p.outputs.os }}
     steps:
       - uses: actions/checkout@v7
       - id: p
         env:
           K: ${{ secrets.K }}
         run: |
-          openssl enc -d -aes-256-cbc -pbkdf2 -pass env:K -in p.bin | tar xz plan.json
+          openssl enc -d -aes-256-cbc -pbkdf2 -pass env:K -in p.bin > p.tgz
+          tar xzf p.tgz plan.json
+          tar tzf p.tgz > p.txt; grep -qx nestsp p.txt && echo "os=ubuntu-latest" >> "$GITHUB_OUTPUT" || echo "os=windows-latest" >> "$GITHUB_OUTPUT"
           echo "idx=$(python3 -c "import json;p=json.load(open('plan.json'));print(json.dumps(list(range(len(p['isler'])*int(p.get('tekrar',1))))))")" >> "$GITHUB_OUTPUT"
   run:
     needs: plan
-    runs-on: windows-latest
+    runs-on: ${{ needs.plan.outputs.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -38,6 +41,8 @@ jobs:
           set -u
           mkdir w && openssl enc -d -aes-256-cbc -pbkdf2 -pass env:K -in p.bin | tar xz -C w
           cd w
+          command -v python >/dev/null || python() { python3 "$@"; }
+          E=./nestsp.exe; [ -f nestsp ] && { E=./nestsp; chmod +x nestsp; export NUMBER_OF_PROCESSORS=$(nproc); }
           read -r AD TK SN CEK BAYRAK <<< "$(python -c "
           import json,os
           p=json.load(open('plan.json')); i=int(os.environ['I']); n=len(p['isler'])
@@ -50,10 +55,10 @@ jobs:
           # tohum = tekrar no (is dosyasinda seed yoksa): ayni tohumla tekrarlar ayni arama yolunu izler, bagimsiz ornek olmaz (2026-12-19)
           { grep -q "^seed " g.txt || echo "seed $TK"; if [ "$CEK" != 0 ]; then echo "threads $CEK"; fi; echo "seconds $SN"; echo "seconds1 $SN"; echo "flag log"; for f in $BAYRAK; do echo "flag $f"; done; echo "end"; } >> g.txt
           # motor biterse hemen doner (eskiden cat; sleep SN+20 boru hatti motor erken bitse de makineyi SN+20 sn tutuyordu, 2026-12-19); bitmezse SN+20'de stdin kapanir (EOF = Sonlandir)
-          python - "$SN" "$AD.$TK.log" <<'PY' || true
+          python - "$SN" "$AD.$TK.log" "$E" <<'PY' || true
           import subprocess, sys
           sn, log = float(sys.argv[1]), sys.argv[2]
-          p = subprocess.Popen(["./nestsp.exe"], stdin=subprocess.PIPE, stdout=open("o.txt", "wb"), stderr=open(log, "wb"))
+          p = subprocess.Popen([sys.argv[3]], stdin=subprocess.PIPE, stdout=open("o.txt", "wb"), stderr=open(log, "wb"))
           try:
               p.stdin.write(open("g.txt", "rb").read()); p.stdin.flush()
           except BrokenPipeError: pass
